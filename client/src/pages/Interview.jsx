@@ -24,7 +24,7 @@ export default function Interview({ template, onDone, onCancel, toast }) {
   const [stage, setStage] = useState(0);
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
-
+  const [zeroPopup, setZeroPopup] = useState(false);
   const load = useCallback(async (a, s) => {
     setLoading(true);
     try {
@@ -61,9 +61,13 @@ export default function Interview({ template, onDone, onCancel, toast }) {
     const st = await load(a, s);
     if (st?.done) generate(a, s);
   };
-
+useEffect(() => {
+  if ((q?.id === 'totalFee' && value !== '' && value != null && Number(value) <= 0) || ((q?.id === 'revisions' || q?.id === 'revisionRounds') && value !== '' && value != null && Number(value) < 1)) { setZeroPopup(true); }
+}, [value, q?.id]);
   const submit = async (v = value) => {
     if (!q) return;
+    if (q?.id === 'totalFee' && v !== '' && v != null && Number(v) <= 0) { setZeroPopup(true); return; }
+    if ((q?.id === 'revisions' || q?.id === 'revisionRounds') && v !== '' && v != null && Number(v) < 1) { setZeroPopup(true); return; }
     if (v === '' || v === undefined || v === null) return;
     const val = q.type === 'number' ? Number(v) : typeof v === 'string' ? v.trim() : v;
     if (val === '') return;
@@ -143,14 +147,23 @@ export default function Interview({ template, onDone, onCancel, toast }) {
               <button className="btn" onClick={back}><ArrowLeft size={16} /> Back</button>
               <div style={{ display: 'flex', gap: 10 }}>
                 {q.skippable && <button className="btn" onClick={skip} title="You can fill this in later. It will be flagged as missing information."><SkipForward size={16} /> Not sure yet</button>}
-                {(isText || q.type === 'select') && <button className="btn primary" disabled={loading || value === '' || value === undefined} onClick={() => submit()}>{step?.progress.answered + 1 >= step?.progress.total ? 'Generate' : 'Continue'} <ArrowRight size={16} /></button>}
+                {(isText || q.type === 'select') && <button className="btn primary" disabled={loading || value === '' || value === undefined || (q?.id === 'totalFee' && value !== '' && Number(value) <= 0) || ((q?.id === 'revisions' || q?.id === 'revisionRounds') && value !== '' && Number(value) < 1)} onClick={() => submit()}>{step?.progress.answered + 1 >= step?.progress.total ? 'Generate' : 'Continue'} <ArrowRight size={16} /></button>}
               </div>
             </div>
           </div>
         )}
         <div className="grabber" />
       </section>
-
+{zeroPopup && (
+  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+    <div style={{ background: 'white',color:'#111827', padding: '24px', borderRadius: '12px', textAlign: 'center', maxWidth: '320px' }}>
+      <div style={{ fontSize: '32px' }}>⚠️</div>
+      <h3 style={{ margin: '10px 0',color:'#111827'}}>Invalid Value</h3>
+      <p style={{color:'#374151'}}>{q?.id === 'totalFee' ? 'Total Fee should be greater than zero.' : 'Revision Rounds should be greater than zero.'}</p>
+      <button onClick={() => setZeroPopup(false)} style={{ background: '#2563eb', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', cursor: 'pointer' }}>OK, Got it</button>
+    </div>
+  </div>
+)}
       <aside className="glass rail">
         <div className="title-chip"><Check size={14} /> Live checks</div>
         <div style={{ marginTop: 14 }}>

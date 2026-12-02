@@ -32,7 +32,10 @@ const questions = [
 
 function check(a) {
   const w = [];
-  if (a.effectiveDate && a.deadline && a.deadline < a.effectiveDate) w.push({ level: 'high', message: 'The deadline is before the start date.' });
+if (a.totalFee !== '' && a.totalFee != null && !(Number(a.totalFee) > 0)) w.push({ level: 'high', message: 'Total Fee cannot be 0 — enter an amount greater than 0.' });
+const rev = a.revisions ?? a.revisionRounds;
+if (rev !== '' && rev != null && !(Number(rev) >= 1)) w.push({ level: 'high', message: 'Revision Rounds must be at least 1.' });
+    if (a.effectiveDate && a.deadline && a.deadline < a.effectiveDate) w.push({ level: 'high', message: 'The deadline is before the start date.' });
   if (a.advancePercent > 100) w.push({ level: 'high', message: 'Advance cannot be more than 100%.' });
   if (a.feeStructure === 'milestone' && a.milestones && a.totalFee) {
     const s = sumMilestones(a.milestones);
