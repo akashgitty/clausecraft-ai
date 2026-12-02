@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileDown, FileText, Save, Plus, Undo2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, FileDown, FileText, Save, Plus, Undo2, AlertCircle, X, Upload, PenLine } from 'lucide-react';
 import HealthReport from '../components/HealthReport.jsx';
 import ClauseEditor from '../components/ClauseEditor.jsx';
 import Inspector from '../components/Inspector.jsx';
@@ -20,6 +20,11 @@ export default function Workspace({ session, setSession, llm, toast, onBack }) {
   const undo = useRef(null);
   const timer = useRef(0);
   const reqId = useRef(0);
+
+  // --- NEW: Signature popup state ---
+  const [showSigModal, setShowSigModal] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // 'pdf' | 'docx' | 'save'
+  const [sigChoice, setSigChoice] = useState(null); // 'with' | 'without'
 
   const patch = useCallback((fn) => setSession((s) => ({ ...s, ...fn(s) })), [setSession]);
 
@@ -57,7 +62,6 @@ export default function Workspace({ session, setSession, llm, toast, onBack }) {
   };
   const addMissing = (f) => {
     const c = { id: newId(), ...f.fix.clause };
-    // keep dispute/governing law near the end
     const tail = clauses.findIndex((x) => ['dispute', 'governing_law', 'general'].includes(x.category));
     const next = [...clauses];
     next.splice(tail < 0 ? next.length : tail, 0, c);
@@ -88,20 +92,72 @@ export default function Workspace({ session, setSession, llm, toast, onBack }) {
   const riskMap = useMemo(() => Object.fromEntries((analysis?.clauses || []).map((c) => [c.id, c])), [analysis]);
   const selClause = clauses.find((c) => c.id === selected) || clauses[0];
 
-  const exportAs = async (fmt) => {
+  const updatePartySig = (idx, file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const next = [...(session.parties || [])];
+      next[idx] = { ...next[idx], signature: reader.result };
+      patch(() => ({ parties: next, dirty: true }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // --- NEW: Pehle popup kholo, seedha download mat karo ---
+  const askSignature = (action) => {
+    setPendingAction(action);
+    setSigChoice(null);
+    setShowSigModal(true);
+  };
+
+  const closeSigModal = () => {
+    setShowSigModal(false);
+    setPendingAction(null);
+    setSigChoice(null);
+  };
+
+  const doExport = async (fmt, withSig) => {
     setBusy(fmt);
-    try { await api.download(fmt, { title: session.title, clauses, parties: session.parties }); }
-    catch (e) { toast(e.message, true); }
+    try {
+      const sigs = withSig ? (session.parties || []).map(p => p.signature || null) : (session.parties || []).map(() => null);
+      await api.download(fmt, { title: session.title, clauses, parties: session.parties, signatures: sigs });
+    } catch (e) { toast(e.message, true); }
     finally { setBusy(''); }
   };
-  const save = () => {
+
+  const doSave = () => {
     const rec = saveContract({ id: session.savedId, title: session.title, type, parties: session.parties, clauses });
     patch(() => ({ savedId: rec.id, dirty: false }));
     toast(`Saved as ${rec.versions[rec.versions.length - 1].label}`);
   };
 
+  // --- NEW: Continue dabane par kaam hoga ---
+  const handleSigContinue = async () => {
+    const withSig = sigChoice === 'with';
+    const action = pendingAction;
+    closeSigModal();
+    if (action === 'save') {
+      // Without signature me parties ke signature clear karke save karo, With me jaise hai waise
+      if (!withSig) {
+        const cleared = (session.parties || []).map(p => ({ ...p, signature: null }));
+        patch(() => ({ parties: cleared }));
+      }
+      doSave();
+    } else if (action === 'pdf' || action === 'docx') {
+      await doExport(action, withSig);
+    }
+  };
+
+  const exportAs = async (fmt) => {
+    askSignature(fmt);
+  };
+
+  const save = () => {
+    askSignature('save');
+  };
+
   return (
-    <div className="fade-in">
+    <div>
       <div className="ws-bar">
         <button className="btn sm" onClick={onBack}><ArrowLeft size={15} /> Back</button>
         <div className="ws-title"><input value={session.title} onChange={(e) => patch(() => ({ title: e.target.value, dirty: true }))} aria-label="Contract title" /></div>
@@ -109,6 +165,54 @@ export default function Workspace({ session, setSession, llm, toast, onBack }) {
         <button className="btn" disabled={!!busy} onClick={() => exportAs('docx')}><FileText size={16} /> {busy === 'docx' ? 'Preparing…' : 'DOCX'}</button>
         <button className="btn primary" disabled={!!busy} onClick={() => exportAs('pdf')}><FileDown size={16} /> {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button>
       </div>
+
+      {/* --- NEW: Signature Popup --- */}
+      {showSigModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: 16 }} onClick={closeSigModal}>
+          <div style={{ background: '#fff',color:'#111', borderRadius: 16, padding: 22, width: '100%', maxWidth: 460, boxShadow: '0 20px 50px rgba(0,0,0,0.25)' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 19 }}>Signature chahiye?</h3>
+              <button className="btn sm" onClick={closeSigModal}><X size={16} /></button>
+            </div>
+            <p style={{ color: '#666', fontSize: 13, marginTop: 6 }}>Pehle choose karo, phir {pendingAction === 'save' ? 'Save hoga' : 'Download hoga'}.</p>
+
+            <div style={{ display: 'flex', gap: 12, marginTop: 14 }}>
+              <button className="btn" style={{ flex: 1, padding: '14px 10px',color:'#111', background: sigChoice === 'with' ? '2px solid #0ea5e9' : '1px solid #ddd', background: sigChoice === 'with' ? '#e0f2fe' : '#fff', fontWeight: 700 }} onClick={() => setSigChoice('with')}>
+                <PenLine size={18} /> With Signature
+              </button>
+              <button className="btn" style={{ flex: 1, padding: '14px 10px',color:'#111', background: sigChoice === 'without' ? '2px solid #0ea5e9' : '1px solid #ddd', background: sigChoice === 'without' ? '#e0f2fe' : '#fff', fontWeight: 700 }} onClick={() => setSigChoice('without')}>
+                Without Signature
+              </button>
+            </div>
+
+            {sigChoice === 'with' && (
+              <div style={{ marginTop: 16, background: '#f8f8f8', borderRadius: 10, padding: 12 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}><Upload size={16} /> Upload Signature</div>
+                {!(session.parties || []).length && <div style={{ fontSize: 13 }}>No parties found</div>}
+                {(session.parties || []).map((p, i) => (
+                  <div key={i} style={{ marginBottom: 10, fontSize: 13 }}>
+                    <div style={{ marginBottom: 4 }}>{p.name || `Party ${i + 1}`} Signature:</div>
+                    <input type="file" accept="image/*" onChange={(e) => updatePartySig(i, e.target.files[0])} />
+                    {p.signature && <div><img src={p.signature} height={36} style={{ marginTop: 6, border: '1px solid #ddd', background: '#fff', padding: 2 }} alt="signature preview" /></div>}
+                  </div>
+                ))}
+                <div style={{ fontSize: 12, color: '#777' }}>Photo / scan upload karo - JPG, PNG chalega.</div>
+              </div>
+            )}
+
+            {sigChoice === 'without' && (
+              <div style={{ marginTop: 14, fontSize: 13, background: '#fff7ed', padding: 10, borderRadius: 8 }}>Bina signature ke {pendingAction === 'save' ? 'save' : 'download'} hoga.</div>
+            )}
+
+            <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+              <button className="btn" style={{ flex: 1 }} onClick={closeSigModal}>Cancel</button>
+              <button className="btn primary" style={{ flex: 1 }} disabled={!sigChoice || !!busy} onClick={handleSigContinue}>
+                {pendingAction === 'save' ? 'Continue & Save' : 'Continue & Download'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {session.missingInfo?.length > 0 && (
         <div className="warn medium fade-in" style={{ marginBottom: 18 }}>

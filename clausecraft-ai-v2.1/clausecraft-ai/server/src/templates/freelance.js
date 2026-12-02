@@ -8,12 +8,12 @@ const questions = [
   { id: 'scopeDetail', group: 'Work', label: 'Can you list the specific deliverables?', type: 'textarea', placeholder: 'e.g. Home page, About page, Contact form, mobile layout', when: (a) => (a.scope || '').trim().length < 60, why: 'Your description is short. Vague scope is the top cause of freelance disputes.', skippable: true },
   { id: 'projectType', group: 'Work', label: 'Is this a one-time project or ongoing work?', type: 'select', options: [opt('fixed', 'One-time project with a deadline'), opt('ongoing', 'Ongoing / retainer')], default: 'fixed' },
   { id: 'deadline', group: 'Work', label: 'What is the final delivery deadline?', type: 'date', when: (a) => a.projectType === 'fixed', why: 'One-time projects need a clear end date.', skippable: true },
-  { id: 'revisions', group: 'Work', label: 'How many rounds of revisions are included?', type: 'number', min: 0, default: 2, help: 'Extra revisions are charged separately.' },
+  { id: 'revisions', group: 'Work', label: 'How many rounds of revisions are included?', type: 'number', min: 1, default: 2, help: 'Extra revisions are charged separately.' },
   { id: 'currency', group: 'Money', label: 'Which currency?', type: 'select', options: [opt('INR', '₹ INR'), opt('USD', '$ USD'), opt('EUR', '€ EUR'), opt('GBP', '£ GBP')], default: 'INR' },
   { id: 'feeStructure', group: 'Money', label: 'How will the freelancer be paid?', type: 'select', options: [opt('fixed', 'Fixed total fee'), opt('milestone', 'In milestones'), opt('hourly', 'Hourly rate')], default: 'fixed' },
-  { id: 'totalFee', group: 'Money', label: 'What is the total fee?', type: 'number', min: 0, when: (a) => a.feeStructure === 'fixed' || a.feeStructure === 'milestone', why: 'You chose fixed or milestone payment.' },
+  { id: 'totalFee', group: 'Money', label: 'What is the total fee?', type: 'number', min: 1, when: (a) => a.feeStructure === 'fixed' || a.feeStructure === 'milestone', why: 'You chose fixed or milestone payment.' },
   { id: 'milestones', group: 'Money', label: 'List the milestones, one per line as "name - amount"', type: 'textarea', placeholder: 'Design - 20000\nDevelopment - 40000\nLaunch - 20000', when: (a) => a.feeStructure === 'milestone', why: 'You chose milestone payments. Milestones must add up to the total.' },
-  { id: 'hourlyRate', group: 'Money', label: 'What is the hourly rate?', type: 'number', min: 0, when: (a) => a.feeStructure === 'hourly', why: 'You chose hourly billing.' },
+  { id: 'hourlyRate', group: 'Money', label: 'What is the hourly rate?', type: 'number', min: 1, when: (a) => a.feeStructure === 'hourly', why: 'You chose hourly billing.' },
   { id: 'hourCap', group: 'Money', label: 'Maximum hours before the client must approve more?', type: 'number', min: 0, when: (a) => a.feeStructure === 'hourly', why: 'Hourly work without a cap can surprise the client.', skippable: true },
   { id: 'advancePercent', group: 'Money', label: 'What % is paid in advance? (0 if none)', type: 'number', min: 0, max: 100, default: 30, when: (a) => a.feeStructure !== 'hourly', why: 'An advance reduces the risk of unpaid work.' },
   { id: 'paymentDays', group: 'Money', label: 'Within how many days must invoices be paid?', type: 'number', min: 0, default: 15, help: 'Common choices are 7, 15 or 30 days.' },
@@ -34,6 +34,8 @@ function check(a) {
   const w = [];
   if (a.effectiveDate && a.deadline && a.deadline < a.effectiveDate) w.push({ level: 'high', message: 'The deadline is before the start date.' });
   if (a.advancePercent > 100) w.push({ level: 'high', message: 'Advance cannot be more than 100%.' });
+  if (a.feeStructure === 'fixed' && (!a.totalFee || a.totalFee <= 0)) w.push({ level: 'high', message: 'Total fee must be greater than 0.' });
+  if (a.revisions === undefined || a.revisions === '' || Number(a.revisions) < 1) w.push({ level: 'high', message: 'Revisions must be at least 1.' });
   if (a.feeStructure === 'milestone' && a.milestones && a.totalFee) {
     const s = sumMilestones(a.milestones);
     if (s && s !== Number(a.totalFee)) w.push({ level: 'high', message: `Milestones add up to ${money(s, a.currency)} but the total fee is ${money(a.totalFee, a.currency)}.` });

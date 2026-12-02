@@ -3,7 +3,7 @@ import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Tabl
 
 const DISCLAIMER = 'Drafted with ClauseCraft AI, an AI drafting assistant. A qualified lawyer should review important agreements before signing.';
 
-export function pdfBuffer({ title, clauses, parties = [] }) {
+export function pdfBuffer({ title, clauses, parties,signatures = [] }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 64, bottom: 64, left: 64, right: 64 }, info: { Title: title, Producer: 'ClauseCraft AI' } });
     const chunks = [];
@@ -26,6 +26,13 @@ export function pdfBuffer({ title, clauses, parties = [] }) {
     const list = parties.length ? parties : [{ role: 'Party 1' }, { role: 'Party 2' }];
     list.slice(0, 2).forEach((p, i) => {
       const x = 64 + i * 250;
+      const sig = p.signature || (signatures && signatures[i]); if (sig) {
+  try {
+    const base64 = sig.split(',').pop();
+    const imgBuf = Buffer.from(base64, 'base64');
+    doc.image(imgBuf, x, y - 5, { width: 130, height: 32 });
+  } catch(e) {}
+}
       doc.font('Times-Roman').fontSize(11);
       doc.text('_____________________________', x, y + 30, { width: 230 });
       doc.text(p.name ? `${p.name}` : '', x, y + 46, { width: 230 });

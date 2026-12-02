@@ -17,13 +17,14 @@ const STAGES = ['Reading your answers', 'Assembling relevant clauses', 'Running 
 export default function Interview({ template, onDone, onCancel, toast }) {
   const [answers, setAnswers] = useState({});
   const [skipped, setSkipped] = useState([]);
-  const [trail, setTrail] = useState([]); // [{id, skipped}]
+  const [trail, setTrail] = useState([]);
   const [step, setStep] = useState(null);
   const [value, setValue] = useState('');
-  const [labels, setLabels] = useState({}); // id -> question (for answer summary)
+  const [labels, setLabels] = useState({});
   const [generating, setGenerating] = useState(false);
   const [stage, setStage] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const inputRef = useRef(null);
 
   const load = useCallback(async (a, s) => {
@@ -34,6 +35,7 @@ export default function Interview({ template, onDone, onCancel, toast }) {
       if (st.question) {
         setLabels((l) => ({ ...l, [st.question.id]: st.question }));
         setValue(a[st.question.id] ?? defaultFor(st.question));
+        setError('');
       }
       return st;
     } catch (e) { toast(e.message, true); }
@@ -68,17 +70,52 @@ export default function Interview({ template, onDone, onCancel, toast }) {
     if (v === '' || v === undefined || v === null) return;
     const val = q.type === 'number' ? Number(v) : typeof v === 'string' ? v.trim() : v;
     if (val === '') return;
+
+    // --- FIX: min / max check - yahi Continue rokega ---
+    if (q.type === 'number') {
+      if (Number.isNaN(val)) {
+        setError('Please enter a valid number.');
+        return;
+      }
+      // Backend se min nahi aata, isliye seedha id se check karenge
+      if (q.id === 'revisions' && val < 1) {
+        setError('Invalid Value - Please enter a value greater than or equal to 1.');
+        return;
+      }
+      if ((q.id === 'totalFee' || q.id === 'hourlyRate' || q.id === 'confYears' || q.id === 'noticeDays') && val < 1) {
+        setError('Invalid Value - Please enter a value greater than or equal to 1.');
+        return;
+      }
+      if (q.id === 'advancePercent' && (val < 0 || val > 100)) {
+        setError('Invalid Value - Please enter a value between 0 and 100.');
+        return;
+      }
+      if (q.min !== undefined && q.min !== null && val < Number(q.min)) {
+        setError(`Invalid Value - Please enter a value greater than or equal to ${q.min}.`);
+        return;
+      }
+      if (q.max !== undefined && q.max !== null && val > Number(q.max)) {
+        setError(`Invalid Value - Please enter a value less than or equal to ${q.max}.`);
+        return;
+      }
+    }
+
+    setError('');
     const a = { ...answers, [q.id]: val };
     const s = skipped.filter((x) => x !== q.id);
     setAnswers(a); setSkipped(s); setTrail([...trail, { id: q.id, skipped: false }]);
     await advance(a, s);
   };
+
   const skip = async () => {
+    setError('');
     const s = [...skipped, q.id];
     setSkipped(s); setTrail([...trail, { id: q.id, skipped: true }]);
     await advance(answers, s);
   };
+
   const back = async () => {
+    setError('');
     if (!trail.length) return onCancel();
     const last = trail[trail.length - 1];
     const a = { ...answers }; delete a[last.id];
@@ -135,9 +172,9 @@ export default function Interview({ template, onDone, onCancel, toast }) {
                 ))}
               </div>
             )}
-            {q.type === 'textarea' && <textarea ref={inputRef} className="field" rows={5} placeholder={q.placeholder} value={value} onChange={(e) => setValue(e.target.value)} />}
+            {q.type === 'textarea' && <textarea ref={inputRef} className="field" rows={5} placeholder={q.placeholder} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} />}
             {(q.type === 'text' || q.type === 'number' || q.type === 'date') && (
-              <input ref={inputRef} className="field" type={q.type} min={q.min} max={q.max} placeholder={q.placeholder} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} />
+              <input ref={inputRef} className="field" type={q.type} min={q.min} max={q.max} placeholder={q.placeholder} value={value} onChange={(e) => { setValue(e.target.value); setError(''); }} onKeyDown={(e) => e.key === 'Enter' && submit()} />
             )}
 
             {(q.type === 'text' || q.type === 'textarea') && <div style={{ marginTop: 12 }}><MicButton onText={(t) => setValue((v) => (v ? `${v} ${t}` : t))} /></div>}
@@ -168,6 +205,16 @@ export default function Interview({ template, onDone, onCancel, toast }) {
         )}
         <p className="faint small" style={{ marginTop: 22, lineHeight: 1.5 }}>Drafting aid only. Not legal advice — a qualified lawyer should review important agreements.</p>
       </aside>
+
+      {error && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+          <div style={{ background: '#fff', color: '#111', padding: 24, borderRadius: 16, maxWidth: 400, width: '90%', textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
+            <div style={{ fontSize: 32 }}>⚠️</div>
+            <p style={{ color: '#111', fontSize: 16, fontWeight: 600, margin: '12px 0 20px', lineHeight: 1.5 }}>{error}</p>
+            <button onClick={() => setError('')} style={{ background: '#2563eb', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: 10, fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>OK, Got it</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

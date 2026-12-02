@@ -84,14 +84,14 @@ app.post('/api/negotiate', async (req, res) => {
 
 // Export
 app.post('/api/export/:fmt', async (req, res) => {
-  const { title = 'Contract', clauses, parties } = req.body || {};
+  const { title = 'Contract', clauses, parties,signatures } = req.body || {};
   if (!Array.isArray(clauses) || !clauses.length) return bad(res, 'clauses[] required');
   try {
     if (req.params.fmt === 'pdf') {
-      const buf = await pdfBuffer({ title, clauses, parties });
+      const buf = await pdfBuffer({ title, clauses, parties,signatures });
       res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${safeName(title)}.pdf"` }).send(buf);
     } else if (req.params.fmt === 'docx') {
-      const buf = await docxBuffer({ title, clauses, parties });
+      const buf = await docxBuffer({ title, clauses, parties,signatures });
       res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${safeName(title)}.docx"` }).send(buf);
     } else bad(res, 'format must be pdf or docx');
   } catch (e) {
